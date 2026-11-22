@@ -223,7 +223,8 @@ function setupYmEnhancer(win) {
         } catch (e) {}
       }
 
-      const fontFaceRule = (font && !font.includes(','))
+      const isDefaultFont = !font || font.startsWith('YS Text');
+      const fontFaceRule = (!isDefaultFont && font && !font.includes(','))
         ? \`
           @font-face { font-family: 'YS Text'; src: local('\${font}'); }
           @font-face { font-family: 'YSMusic Headline'; src: local('\${font}'); }
@@ -270,12 +271,11 @@ function setupYmEnhancer(win) {
           --ym-logo-color-primary-text: \${primary};
           --text-color-accent: \${primary};
         }
-        body, button, input, textarea, select, a, h1, h2, h3, h4, h5, h6, label {
+        \${!isDefaultFont ? \`
+        body, [class*="Text_root"], [class*="titleRoot"], [class*="Typography"] {
           font-family: '\${font}', sans-serif !important;
         }
-        *:not([class*="icon" i]):not([class*="Icon"]):not(svg):not(path) {
-          font-family: '\${font}', sans-serif !important;
-        }
+        \` : ''}
         \${customCss}
       \`;
 
@@ -639,6 +639,16 @@ function patchFiles(unpackedDir) {
     indexCode = indexCode.replace(/\n\s*setupYmEnhancer\(window\);/g, '');
   }
 
+  // Strip legacy un-tagged injections (e.g. injectCustomization with hardcoded Minecraft font)
+  if (indexCode.includes('const injectCustomization = () => {')) {
+    const startIdx = indexCode.indexOf('const injectCustomization = () => {');
+    const endAnchor = 'electron.app.on("before-quit"';
+    const endIdx = indexCode.indexOf(endAnchor, startIdx);
+    if (startIdx !== -1 && endIdx !== -1) {
+      indexCode = indexCode.slice(0, startIdx) + indexCode.slice(endIdx);
+    }
+  }
+
   // Hook setupYmEnhancer into window creation
   const windowCreationPattern = /const\s+window\s*=\s*await\s+createWindow\(\);/;
   if (windowCreationPattern.test(indexCode)) {
@@ -669,6 +679,20 @@ function patchFiles(unpackedDir) {
   if (preloadCode.includes(INJECTION_TAG_START)) {
     const re = new RegExp(`${escapeRegex(INJECTION_TAG_START)}[\\s\\S]*?${escapeRegex(INJECTION_TAG_END)}`, 'g');
     preloadCode = preloadCode.replace(re, '');
+  }
+
+  // Strip legacy un-tagged injections (e.g. system-font-override, old wave-tuning, old setupAudioHub)
+  if (preloadCode.includes('system-font-override')) {
+    preloadCode = preloadCode.replace(/\s*const getSystemFont =[\s\S]*?applyFont\(\);/g, '');
+  }
+  if (preloadCode.includes('setupWaveTuningPill')) {
+    preloadCode = preloadCode.replace(/\s*\/\/ Antigravity Wave Tuning Pill Injection[\s\S]*?setupWaveTuningPill\(\);/g, '');
+  }
+  if (preloadCode.includes('setupAudioHub')) {
+    preloadCode = preloadCode.replace(/\s*\/\/ Antigravity Audio Studio Hub loader[\s\S]*?setupAudioHub\(\);/g, '');
+  }
+  if (preloadCode.includes('ym-cava-stream')) {
+    preloadCode = preloadCode.replace(/\s*\/\/ Antigravity Cava stream IPC bridge[\s\S]*?catch \(e\) \{\}/g, '');
   }
 
   preloadCode += '\n' + getPreloadInjection();
