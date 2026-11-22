@@ -172,6 +172,10 @@ function setupYmEnhancer(win) {
         try {
           const t = JSON.parse(fs.readFileSync(themeJsonPath, 'utf8'));
           if (t.font) font = t.font;
+          if (t.primary) {
+            primary = t.primary;
+            primaryFixed = t.primaryHover || t.primary;
+          }
           if (t.colors) {
             if (t.colors.primary) primary = t.colors.primary;
             if (t.colors.primaryHover) primaryFixed = t.colors.primaryHover;
@@ -229,42 +233,42 @@ function setupYmEnhancer(win) {
       const fullCss = \`
         \${fontFaceRule}
         :root {
-          --g-font-family-sans: '\${font}', sans-serif !important;
-          --g-text-body-font-family: '\${font}', sans-serif !important;
-          --g-text-caption-font-family: '\${font}', sans-serif !important;
-          --g-text-display-font-family: '\${font}', sans-serif !important;
-          --g-text-header-font-family: '\${font}', sans-serif !important;
-          --g-text-subheader-font-family: '\${font}', sans-serif !important;
-          --ym-font-family-text: '\${font}', sans-serif !important;
-          --ym-font-heading: '\${font}', sans-serif !important;
-          --ym-font-text: '\${font}', sans-serif !important;
+          --g-font-family-sans: '\${font}', sans-serif;
+          --g-text-body-font-family: '\${font}', sans-serif;
+          --g-text-caption-font-family: '\${font}', sans-serif;
+          --g-text-display-font-family: '\${font}', sans-serif;
+          --g-text-header-font-family: '\${font}', sans-serif;
+          --g-text-subheader-font-family: '\${font}', sans-serif;
+          --ym-font-family-text: '\${font}', sans-serif;
+          --ym-font-heading: '\${font}', sans-serif;
+          --ym-font-text: '\${font}', sans-serif;
 
-          --sys-primary: \${primary} !important;
-          --sys-primary-hover: \${primaryFixed} !important;
-          --sys-text: \${textHex} !important;
-          --sys-subtext: \${subtextHex} !important;
-          --sys-outline: \${outlineHex} !important;
-          --sys-glass-bg: rgba(\${rBg}, \${gBg}, \${bBg}, 0.70) !important;
-          --sys-glass-surface: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.60) !important;
-          --sys-glass-player: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.75) !important;
-          --sys-glass-popover: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.85) !important;
+          --sys-primary: \${primary};
+          --sys-primary-hover: \${primaryFixed};
+          --sys-text: \${textHex};
+          --sys-subtext: \${subtextHex};
+          --sys-outline: \${outlineHex};
+          --sys-glass-bg: rgba(\${rBg}, \${gBg}, \${bBg}, 0.70);
+          --sys-glass-surface: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.60);
+          --sys-glass-player: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.75);
+          --sys-glass-popover: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.85);
 
-          --ym-background-color-primary-enabled-basic: rgba(\${rBg}, \${gBg}, \${bBg}, 0.70) !important;
-          --ym-background-color-primary-enabled-content: transparent !important;
-          --ym-background-color-primary-enabled-header: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.60) !important;
-          --ym-background-color-primary-enabled-player: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.75) !important;
-          --ym-background-color-primary-enabled-popover: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.85) !important;
-          --ym-background-color-primary-enabled-menu: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.85) !important;
+          --ym-background-color-primary-enabled-basic: rgba(\${rBg}, \${gBg}, \${bBg}, 0.70);
+          --ym-background-color-primary-enabled-content: transparent;
+          --ym-background-color-primary-enabled-header: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.60);
+          --ym-background-color-primary-enabled-player: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.75);
+          --ym-background-color-primary-enabled-popover: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.85);
+          --ym-background-color-primary-enabled-menu: rgba(\${rSurf}, \${gSurf}, \${bSurf}, 0.85);
 
-          --ym-controls-color-primary-default-enabled: \${primary} !important;
-          --ym-controls-color-primary-default-hovered: \${primaryFixed} !important;
-          --ym-controls-color-primary-outline-selected_stroke: \${primary} !important;
-          --ym-slider-color-primary-enabled: \${primary} !important;
-          --ym-slider-color-primary-progress: \${primary} !important;
-          --ym-logo-color-primary-variant: \${primary} !important;
-          --ym-logo-color-primary-player: \${primary} !important;
-          --ym-logo-color-primary-text: \${primary} !important;
-          --text-color-accent: \${primary} !important;
+          --ym-controls-color-primary-default-enabled: \${primary};
+          --ym-controls-color-primary-default-hovered: \${primaryFixed};
+          --ym-controls-color-primary-outline-selected_stroke: \${primary};
+          --ym-slider-color-primary-enabled: \${primary};
+          --ym-slider-color-primary-progress: \${primary};
+          --ym-logo-color-primary-variant: \${primary};
+          --ym-logo-color-primary-player: \${primary};
+          --ym-logo-color-primary-text: \${primary};
+          --text-color-accent: \${primary};
         }
         body, button, input, textarea, select, a, h1, h2, h3, h4, h5, h6, label {
           font-family: '\${font}', sans-serif !important;
@@ -395,6 +399,9 @@ try {
         try { data = JSON.parse(fs.readFileSync(themeJsonPath, 'utf8')); } catch (e) {}
       }
       data.primary = hex;
+      if (!data.colors) data.colors = {};
+      data.colors.primary = hex;
+      data.colors.primaryHover = hex;
       fs.writeFileSync(themeJsonPath, JSON.stringify(data, null, 2), 'utf8');
     } catch (e) {}
   });
@@ -456,6 +463,13 @@ ${INJECTION_TAG_START}
   try {
     electron.ipcRenderer.on('ym-cava-stream', (_event, data) => {
       window.postMessage({ type: 'ym-cava-data', data }, '*');
+    });
+    window.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'ym-save-theme-color' && event.data.hex) {
+        try {
+          electron.ipcRenderer.send('save-theme-color', event.data.hex);
+        } catch (e) {}
+      }
     });
   } catch (e) {}
 })();
@@ -839,7 +853,7 @@ function install(options) {
   fs.mkdirSync(tmpDir, { recursive: true });
 
   try {
-    extractAsar(asarPath, tmpDir);
+    extractAsar(fs.existsSync(backupPath) ? backupPath : asarPath, tmpDir);
     patchFiles(tmpDir);
     packAsar(tmpDir, asarPath);
 

@@ -77,6 +77,51 @@
       } catch (e) {}
     };
 
+    // Convert hex to [r, g, b]
+    const hexToRgbArr = (hex, def = [235, 191, 137]) => {
+      if (!hex) return def;
+      hex = String(hex).replace('#', '').trim();
+      if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+      if (hex.length === 6) {
+        return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+      }
+      return def;
+    };
+
+    // Calculate secondary harmonious accent RGB (+50 deg hue shift)
+    const getSecondaryRgbArr = (r, g, b) => {
+      const rN = r / 255, gN = g / 255, bN = b / 255;
+      const max = Math.max(rN, gN, bN), min = Math.min(rN, gN, bN);
+      let h = 0, s = 0, l = (max + min) / 2;
+      if (max !== min) {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        switch (max) {
+          case rN: h = (gN - bN) / d + (gN < bN ? 6 : 0); break;
+          case gN: h = (bN - rN) / d + 2; break;
+          case bN: h = (rN - gN) / d + 4; break;
+        }
+        h /= 6;
+      }
+      h = (h + 0.14) % 1;
+      s = Math.min(1, s * 1.15);
+      const hue2rgb = (p, q, t) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1/6) return p + (q - p) * 6 * t;
+        if (t < 1/2) return q;
+        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      return [
+        Math.round(hue2rgb(p, q, h + 1/3) * 255),
+        Math.round(hue2rgb(p, q, h) * 255),
+        Math.round(hue2rgb(p, q, h - 1/3) * 255)
+      ];
+    };
+
     // Filter mapping & dynamic hue calculation for Vibe background animation cloud
     const getFilterForTheme = (colorHex) => {
       let h = 33;
@@ -100,31 +145,33 @@
     const applyVibeCloud = () => {
       if (typeof document === 'undefined' || !document.documentElement) return;
       const bri = (settings.vibeCloudBrightness || 90) / 100;
-      let filterVal = 'none';
-      let opacityVal = '0.95';
+      const isOriginal = settings.vibeCloudMode === 'original';
+
+      if (document.body) {
+        document.body.classList.toggle('ym-vibe-original', isOriginal);
+      }
+
+      let briVal = bri;
+      let opacityVal = `${((settings.glassOpacity || 88) / 100).toFixed(2)}`;
       let bgVal = '';
 
       if (settings.vibeCloudMode === 'minimal') {
-        filterVal = 'none';
-        opacityVal = '0';
-        bgVal = 'none';
+        briVal = 0.15;
+        opacityVal = '0.2';
+        bgVal = '#030203';
       } else if (settings.vibeCloudMode === 'space') {
-        filterVal = 'contrast(1.25) brightness(0.65)';
-        opacityVal = `${0.45 * bri}`;
-        bgVal = 'radial-gradient(circle at 50% 44%, rgba(18, 18, 34, 0.5) 0%, rgba(3, 3, 5, 0.95) 75%)';
-      } else if (settings.vibeCloudMode === 'original') {
-        filterVal = 'none';
+        briVal = bri * 0.75;
+        opacityVal = `${0.65 * bri}`;
+        bgVal = '#010103';
+      } else if (isOriginal) {
+        briVal = bri;
         opacityVal = `${bri}`;
-        bgVal = '';
-      } else {
-        // 'theme' (default - dynamic vibrant theme harmony)
-        const tint = getFilterForTheme(settings.themeColor);
-        filterVal = `${tint} brightness(${0.98 * bri})`;
-        opacityVal = `${0.95 * bri}`;
         bgVal = '';
       }
 
-      document.documentElement.style.setProperty('--sys-vibe-filter', filterVal);
+      const tint = getFilterForTheme(settings.themeColor);
+      document.documentElement.style.setProperty('--sys-vibe-filter', `${tint} brightness(${0.98 * bri})`);
+      document.documentElement.style.setProperty('--sys-vibe-bri', String(briVal));
       document.documentElement.style.setProperty('--sys-vibe-opacity', opacityVal);
       if (bgVal) {
         document.documentElement.style.setProperty('--sys-vibe-bg', bgVal);
@@ -137,6 +184,8 @@
     const applyTheme = () => {
       if (typeof document === 'undefined' || !document.documentElement) return;
       const theme = settings.themeColor || '#ebbf89';
+      const [r, g, b] = hexToRgbArr(theme);
+      const [rSec, gSec, bSec] = getSecondaryRgbArr(r, g, b);
 
       let dynamicStyle = document.getElementById('ym-dynamic-theme');
       if (!dynamicStyle) {
@@ -147,6 +196,8 @@
       dynamicStyle.textContent = `
         :root, html, body {
           --sys-primary: ${theme} !important;
+          --sys-primary-rgb: ${r}, ${g}, ${b} !important;
+          --sys-secondary-rgb: ${rSec}, ${gSec}, ${bSec} !important;
           --sys-primary-hover: ${theme} !important;
           --ym-controls-color-primary-default-enabled: ${theme} !important;
           --ym-controls-color-primary-default-hovered: ${theme} !important;
@@ -155,6 +206,7 @@
           --ym-slider-color-primary-progress: ${theme} !important;
           --ym-logo-color-primary-variant: ${theme} !important;
           --ym-logo-color-primary-player: ${theme} !important;
+          --ym-logo-color-primary-text: ${theme} !important;
           --text-color-accent: ${theme} !important;
           --sys-glass-blur: ${settings.glassBlur || 24}px !important;
           --sys-glass-opacity: ${((settings.glassOpacity || 88) / 100).toFixed(2)} !important;
@@ -163,6 +215,8 @@
 
       const docStyle = document.documentElement.style;
       docStyle.setProperty('--sys-primary', theme, 'important');
+      docStyle.setProperty('--sys-primary-rgb', `${r}, ${g}, ${b}`, 'important');
+      docStyle.setProperty('--sys-secondary-rgb', `${rSec}, ${gSec}, ${bSec}`, 'important');
       docStyle.setProperty('--sys-primary-hover', theme, 'important');
       docStyle.setProperty('--text-color-accent', theme, 'important');
       applyVibeCloud();
@@ -178,22 +232,61 @@
         if (stop0) stop0.setAttribute('stop-color', theme);
       }
 
-      // Persist to theme.json via IPC if available
+      // Persist to theme.json via postMessage bridge and IPC
+      try {
+        window.postMessage({ type: 'ym-save-theme-color', hex: theme }, '*');
+      } catch (e) {}
       try {
         if (typeof window !== 'undefined' && window.electron && window.electron.ipcRenderer) {
           window.electron.ipcRenderer.send('save-theme-color', theme);
         }
       } catch (e) {}
+      if (hasNode && fs && path && os) {
+        try {
+          const configDir = process.platform === 'win32'
+            ? path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'YandexMusic')
+            : (process.platform === 'darwin'
+                ? path.join(os.homedir(), 'Library', 'Application Support', 'YandexMusic')
+                : path.join(os.homedir(), '.config', 'YandexMusic'));
+          const themeJson = path.join(configDir, 'theme.json');
+          let tData = {};
+          if (fs.existsSync(themeJson)) {
+            try { tData = JSON.parse(fs.readFileSync(themeJson, 'utf8')); } catch (e) {}
+          }
+          tData.primary = theme;
+          if (!tData.colors) tData.colors = {};
+          tData.colors.primary = theme;
+          tData.colors.primaryHover = theme;
+          fs.writeFileSync(themeJson, JSON.stringify(tData, null, 2), 'utf8');
+        } catch (e) {}
+      }
     };
     applyTheme();
 
     // -------------------------------------------------------------------------
-    // 1. CAVA ENGINE (PulseAudio / PipeWire spectrum)
+    // 1. CAVA ENGINE & WEBAUDIO SPECTRUM
     // -------------------------------------------------------------------------
     const NUM_BARS = 64;
     let cavaValues = new Float32Array(NUM_BARS);
     let visualBars = new Float32Array(NUM_BARS);
     let lastCavaMsgTime = 0;
+
+    // WebAudio direct FFT analyser fallback for bulletproof cross-platform spectrum
+    let ymAnalyser = null;
+    let ymFreqData = null;
+    const ensureAnalyser = () => {
+      const g = window.__ymActiveGraph;
+      if (g && g.context && g.sourceNode && !ymAnalyser) {
+        try {
+          ymAnalyser = g.context.createAnalyser();
+          ymAnalyser.fftSize = 128;
+          ymAnalyser.smoothingTimeConstant = 0.82;
+          g.sourceNode.connect(ymAnalyser);
+          ymFreqData = new Uint8Array(ymAnalyser.frequencyBinCount);
+        } catch (e) {}
+      }
+    };
+
     // Listen for CAVA stream via postMessage from IPC bridge
     if (typeof window !== 'undefined') {
       window.addEventListener('message', (event) => {
@@ -266,13 +359,21 @@
       const updatePlayingStatus = () => {
         let isPlaying = false;
 
-        // 1. Check HTML5 audio tag (100% reliable across all OS)
-        const audioEl = document.querySelector('audio');
-        if (audioEl) {
-          isPlaying = !audioEl.paused && !audioEl.ended && (audioEl.currentTime > 0 || audioEl.readyState > 2);
+        // 1. Check native WebAudio mediaElement
+        const media = window.__ymActiveGraph?.sourceNode?.mediaElement || window.__ymCapturedAudio || capturedAudio;
+        if (media && !isNaN(media.currentTime)) {
+          isPlaying = !media.paused && !media.ended;
         }
 
-        // 2. Play/Pause button detection fallback
+        // 2. Check HTML5 audio tag fallback
+        if (!isPlaying) {
+          const audioEl = document.querySelector('audio');
+          if (audioEl) {
+            isPlaying = !audioEl.paused && !audioEl.ended && (audioEl.currentTime > 0 || audioEl.readyState > 2);
+          }
+        }
+
+        // 3. Play/Pause button detection fallback
         if (!isPlaying) {
           const playBtn = document.querySelector('[class*="VibePlayerControls_playButton"]') ||
                           document.querySelector('[class*="PlayerBarDesktop_playButton"]') ||
@@ -342,11 +443,31 @@
         if (timestamp - lastFrameTime < 16) return;
         lastFrameTime = timestamp;
 
-        // Smoothly decay real cava data if no updates arrived in last 120ms (e.g. wave transition)
-        if (performance.now() - lastCavaMsgTime > 120) {
-          for (let i = 0; i < NUM_BARS; i++) {
-            cavaValues[i] *= 0.82;
-            if (cavaValues[i] < 0.5) cavaValues[i] = 0;
+        // Ensure WebAudio analyser is ready for audio FFT fallback
+        ensureAnalyser();
+        const sens = (settings.cavaSensitivity || 100) / 100;
+        const now = performance.now();
+
+        if (now - lastCavaMsgTime > 140) {
+          if (ymAnalyser && ymFreqData && cachedPlaying) {
+            ymAnalyser.getByteFrequencyData(ymFreqData);
+            let hasSignal = false;
+            for (let i = 0; i < NUM_BARS; i++) {
+              const byteVal = ymFreqData[i] || 0;
+              if (byteVal > 2) hasSignal = true;
+              cavaValues[i] = Math.min(100, (byteVal / 255) * 100 * sens);
+            }
+            if (!hasSignal) {
+              for (let i = 0; i < NUM_BARS; i++) {
+                cavaValues[i] *= 0.82;
+                if (cavaValues[i] < 0.5) cavaValues[i] = 0;
+              }
+            }
+          } else {
+            for (let i = 0; i < NUM_BARS; i++) {
+              cavaValues[i] *= 0.82;
+              if (cavaValues[i] < 0.5) cavaValues[i] = 0;
+            }
           }
         }
 
@@ -364,7 +485,6 @@
           ? capturedAudio.currentTime
           : (performance.now() / 1000);
         const beatPhase = (curTime * 9.2) + phase;
-        const sens = (settings.cavaSensitivity || 100) / 100;
 
         // Spring physics & smoothing for active bar count
         for (let i = 0; i < barCount; i++) {
@@ -733,10 +853,16 @@
             if (typeof graph.connectEqualizer === 'function') {
               graph.connectEqualizer();
             }
+            if (typeof graph.updateBands === 'function') {
+              graph.updateBands(bandObjects);
+            }
             if (Array.isArray(graph.bands)) {
               graph.bands.forEach((b, i) => {
                 if (b && b.gain) {
-                  b.gain.setValueAtTime(totalBands[i], graph.context.currentTime);
+                  b.gain.value = totalBands[i];
+                  try {
+                    b.gain.setValueAtTime(totalBands[i], graph.context.currentTime + 0.05);
+                  } catch (e) {}
                 }
               });
             }
@@ -1464,7 +1590,14 @@
           }
           lineEl.addEventListener('click', (e) => {
             e.stopPropagation();
-            toggleLyrics(false);
+            if (item.time !== null) {
+              const activeMedia = window.__ymActiveGraph?.sourceNode?.mediaElement || window.__ymCapturedAudio || capturedAudio;
+              if (activeMedia) {
+                activeMedia.currentTime = item.time;
+              }
+            } else {
+              toggleLyrics(false);
+            }
           });
           container.appendChild(lineEl);
         });
@@ -1582,7 +1715,6 @@
 
         ensureLyricsContainer();
 
-
         const meta = navigator.mediaSession?.metadata;
         if (meta && meta.title) {
           const cleanTitle = (meta.title || '').replace(/\s*[\(\[][^\)\]]*(?:remaster|deluxe|version|explicit|feat|live|bonus|mono|stereo)[^\)\]]*[\)\]]/gi, '').trim();
@@ -1597,18 +1729,33 @@
         if (!isSyncedLyrics || lyricsLines.length === 0) return;
 
         let curSec = 0;
-        if (capturedAudio && !isNaN(capturedAudio.currentTime) && capturedAudio.currentTime > 0) {
-          curSec = capturedAudio.currentTime;
-        } else {
-          const domAudio = document.querySelector('audio');
-          if (domAudio && !isNaN(domAudio.currentTime) && domAudio.currentTime > 0) {
-            curSec = domAudio.currentTime;
-          } else {
-            const slider = document.querySelector('[class*="PlayerBar"] [role="slider"], [class*="ProgressBar"] [role="slider"], [role="progressbar"], [class*="slider"]');
-            if (slider) {
-              const val = parseFloat(slider.getAttribute('aria-valuenow'));
-              if (!isNaN(val) && val >= 0) curSec = val;
+        const activeMedia = window.__ymActiveGraph?.sourceNode?.mediaElement ||
+                            window.__ymCapturedAudio ||
+                            capturedAudio;
+        if (activeMedia && !isNaN(activeMedia.currentTime) && activeMedia.currentTime > 0) {
+          curSec = activeMedia.currentTime;
+        } else if (Array.isArray(window.__ymAudioGraphs)) {
+          for (const g of window.__ymAudioGraphs) {
+            if (g?.sourceNode?.mediaElement && !isNaN(g.sourceNode.mediaElement.currentTime) && g.sourceNode.mediaElement.currentTime > 0) {
+              curSec = g.sourceNode.mediaElement.currentTime;
+              break;
             }
+          }
+        }
+        if (!curSec) {
+          const domAudios = document.querySelectorAll('audio');
+          for (const da of domAudios) {
+            if (da && !isNaN(da.currentTime) && da.currentTime > 0) {
+              curSec = da.currentTime;
+              break;
+            }
+          }
+        }
+        if (!curSec) {
+          const slider = document.querySelector('[class*="PlayerBar"] [role="slider"], [class*="ProgressBar"] [role="slider"], [role="progressbar"], [class*="slider"]');
+          if (slider) {
+            const val = parseFloat(slider.getAttribute('aria-valuenow')) || parseFloat(slider.value);
+            if (!isNaN(val) && val >= 0) curSec = val;
           }
         }
         if (!curSec) {

@@ -1724,7 +1724,7 @@ body:has([class*="VibePage_root"]) [class*="DefaultLayout_root"] {
   transition: background 0.6s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
-/* Ambient living aura - primary breathing sphere */
+/* Ambient living aura - primary breathing sphere (GPU-accelerated, zero blur lag) */
 [class*="DefaultLayout_rootNewVibe"]::before,
 [class*="VibePage_root"]::before {
   content: "" !important;
@@ -1735,9 +1735,15 @@ body:has([class*="VibePage_root"]) [class*="DefaultLayout_root"] {
   height: 78vmax !important;
   transform: translate(-50%, -50%) translateZ(0) !important;
   border-radius: 50% !important;
-  background: radial-gradient(circle at center, var(--sys-primary, #ebbf89) 0%, rgba(235, 191, 137, 0.40) 28%, rgba(200, 110, 60, 0.16) 52%, transparent 72%) !important;
-  filter: blur(52px) !important;
-  opacity: calc(var(--sys-vibe-opacity, 0.95) * 0.95) !important;
+  background: radial-gradient(
+    circle at center,
+    rgba(var(--sys-primary-rgb, 235, 191, 137), calc(0.48 * var(--sys-vibe-bri, 1))) 0%,
+    rgba(var(--sys-primary-rgb, 235, 191, 137), calc(0.32 * var(--sys-vibe-bri, 1))) 26%,
+    rgba(var(--sys-secondary-rgb, 235, 191, 137), calc(0.16 * var(--sys-vibe-bri, 1))) 50%,
+    rgba(var(--sys-primary-rgb, 235, 191, 137), calc(0.05 * var(--sys-vibe-bri, 1))) 68%,
+    transparent 78%
+  ) !important;
+  opacity: calc(var(--sys-vibe-opacity, 0.95) * var(--sys-vibe-bri, 1)) !important;
   pointer-events: none !important;
   z-index: 0 !important;
   contain: strict !important;
@@ -1745,7 +1751,7 @@ body:has([class*="VibePage_root"]) [class*="DefaultLayout_root"] {
   will-change: transform, opacity !important;
 }
 
-/* Secondary floating harmonic ambient glow */
+/* Secondary floating harmonic ambient glow (GPU-accelerated, zero blur lag) */
 [class*="DefaultLayout_rootNewVibe"]::after,
 [class*="VibePage_root"]::after {
   content: "" !important;
@@ -1756,9 +1762,14 @@ body:has([class*="VibePage_root"]) [class*="DefaultLayout_root"] {
   height: 58vmax !important;
   transform: translate(-50%, -50%) translateZ(0) !important;
   border-radius: 50% !important;
-  background: radial-gradient(circle at center, #ff8a4c 0%, rgba(235, 140, 60, 0.35) 32%, rgba(130, 45, 170, 0.14) 58%, transparent 75%) !important;
-  filter: blur(42px) !important;
-  opacity: calc(var(--sys-vibe-opacity, 0.95) * 0.85) !important;
+  background: radial-gradient(
+    circle at center,
+    rgba(var(--sys-secondary-rgb, 200, 120, 240), calc(0.40 * var(--sys-vibe-bri, 1))) 0%,
+    rgba(var(--sys-primary-rgb, 235, 191, 137), calc(0.24 * var(--sys-vibe-bri, 1))) 34%,
+    rgba(var(--sys-secondary-rgb, 200, 120, 240), calc(0.08 * var(--sys-vibe-bri, 1))) 58%,
+    transparent 75%
+  ) !important;
+  opacity: calc(var(--sys-vibe-opacity, 0.95) * var(--sys-vibe-bri, 1) * 0.9) !important;
   pointer-events: none !important;
   z-index: 0 !important;
   contain: strict !important;
@@ -1775,9 +1786,18 @@ body:has([class*="VibePage_root"]) [class*="DefaultLayout_root"] {
   pointer-events: none !important;
 }
 
-/* Native Vibe cloud canvas container - centered strictly behind track */
-[class*="VibeAnimation_root"],
-[class*="VibeWidgetAnimation_root"] {
+/* Hide original native cloud when custom vibe aura is enabled */
+body:not(.ym-vibe-original) [class*="VibeAnimation_root"],
+body:not(.ym-vibe-original) [class*="VibeWidgetAnimation_root"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* When original mode is selected, show native cloud correctly centered */
+body.ym-vibe-original [class*="VibeAnimation_root"],
+body.ym-vibe-original [class*="VibeWidgetAnimation_root"] {
   position: absolute !important;
   top: 44% !important;
   left: 50% !important;
@@ -1787,6 +1807,15 @@ body:has([class*="VibePage_root"]) [class*="DefaultLayout_root"] {
   pointer-events: none !important;
   animation: ym-vibe-cloud-float 9s ease-in-out infinite !important;
   will-change: transform !important;
+}
+
+/* When original mode is selected, hide custom aura pseudo-elements */
+body.ym-vibe-original [class*="DefaultLayout_rootNewVibe"]::before,
+body.ym-vibe-original [class*="DefaultLayout_rootNewVibe"]::after,
+body.ym-vibe-original [class*="VibePage_root"]::before,
+body.ym-vibe-original [class*="VibePage_root"]::after {
+  display: none !important;
+  opacity: 0 !important;
 }
 
 /* The native WebGL/2D cloud canvas */
@@ -1813,8 +1842,8 @@ body.ym-vibe-playing [class*="VibePage_root"]::after {
   animation: ym-vibe-aura-drift 5.4s ease-in-out infinite alternate !important;
 }
 
-body.ym-vibe-playing [class*="VibeAnimation_root"],
-body.ym-vibe-playing [class*="VibeWidgetAnimation_root"] {
+body.ym-vibe-playing.ym-vibe-original [class*="VibeAnimation_root"],
+body.ym-vibe-playing.ym-vibe-original [class*="VibeWidgetAnimation_root"] {
   animation: ym-vibe-cloud-float 4.2s ease-in-out infinite !important;
 }
 
@@ -1845,12 +1874,13 @@ body.ym-vibe-playing [class*="VibeWidgetAnimation_root"] {
   }
 }
 
+/* Fixed keyframes: PRESERVE translate(-50%, -50%) across all frames! */
 @keyframes ym-vibe-cloud-float {
   0%, 100% {
-    transform: translateY(0px) scale(1) translateZ(0);
+    transform: translate(-50%, -50%) translateY(0px) scale(1) translateZ(0);
   }
   50% {
-    transform: translateY(-10px) scale(1.03) translateZ(0);
+    transform: translate(-50%, -50%) translateY(-10px) scale(1.03) translateZ(0);
   }
 }
 
