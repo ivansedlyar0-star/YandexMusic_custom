@@ -99,6 +99,21 @@ function findAppAsar(customAppPath) {
       path.join(localAppData, 'YandexMusic', 'resources', 'app.asar'),
       path.join(localAppData, 'Яндекс Музыка', 'resources', 'app.asar')
     );
+
+    try {
+      for (const base of [localAppData, path.join(localAppData, 'Programs')]) {
+        for (const name of ['YandexMusic', 'Яндекс Музыка']) {
+          const dir = path.join(base, name);
+          if (fs.existsSync(dir)) {
+            for (const sub of fs.readdirSync(dir)) {
+              if (sub.startsWith('app-')) {
+                candidates.push(path.join(dir, sub, 'resources', 'app.asar'));
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {}
   } else if (process.platform === 'darwin') {
     candidates.push(
       '/Applications/Yandex Music.app/Contents/Resources/app.asar',
@@ -168,6 +183,15 @@ function setupYmEnhancer(win) {
       let subtextHex = '#b8a999';
       let outlineHex = '#817365';
 
+      if (!fs.existsSync(themeJsonPath)) {
+        try {
+          const bundledTheme = path.join(__dirname, 'theme.json');
+          if (fs.existsSync(bundledTheme)) {
+            fs.copyFileSync(bundledTheme, themeJsonPath);
+          }
+        } catch (e) {}
+      }
+
       if (fs.existsSync(themeJsonPath)) {
         try {
           const t = JSON.parse(fs.readFileSync(themeJsonPath, 'utf8'));
@@ -220,6 +244,14 @@ function setupYmEnhancer(win) {
       if (fs.existsSync(cssPath)) {
         try {
           customCss = fs.readFileSync(cssPath, 'utf8');
+        } catch (e) {}
+      }
+      if (!customCss) {
+        try {
+          const bundledCss = path.join(__dirname, 'custom.css');
+          if (fs.existsSync(bundledCss)) {
+            customCss = fs.readFileSync(bundledCss, 'utf8');
+          }
         } catch (e) {}
       }
 
@@ -698,10 +730,18 @@ function patchFiles(unpackedDir) {
   preloadCode += '\n' + getPreloadInjection();
   fs.writeFileSync(preloadPath, preloadCode, 'utf8');
 
-  // Bundle audio_hub.js inside asar for bulletproof offline fallback
+  // Bundle audio_hub.js, custom.css, and theme.json inside asar for bulletproof standalone operation
   const hubSrc = path.join(__dirname, '..', 'src', 'audio_hub.js');
   if (fs.existsSync(hubSrc)) {
     fs.copyFileSync(hubSrc, path.join(unpackedDir, 'audio_hub.js'));
+  }
+  const cssSrc = path.join(__dirname, '..', 'src', 'custom.css');
+  if (fs.existsSync(cssSrc)) {
+    fs.copyFileSync(cssSrc, path.join(unpackedDir, 'custom.css'));
+  }
+  const themeSrc = path.join(__dirname, '..', 'src', 'theme.json');
+  if (fs.existsSync(themeSrc)) {
+    fs.copyFileSync(themeSrc, path.join(unpackedDir, 'theme.json'));
   }
 
   // Hook Next.js internal audio graph to enable real native WebAudio DSP

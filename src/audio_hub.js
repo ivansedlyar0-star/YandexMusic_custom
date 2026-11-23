@@ -1889,7 +1889,7 @@
         document.body.classList.remove('wave-tuning-open');
       });
 
-      // Immediate route change detection (close Vibe lyrics and wave drawer when navigating)
+      // Immediate route change detection (close Vibe lyrics and wave drawer when navigating away, restore when returning)
       const handleRouteChange = () => {
         setTimeout(() => {
           const vibeRoot = document.querySelector('[class*="VibePage_root"]');
@@ -1902,8 +1902,13 @@
             if (pill) pill.style.display = 'none';
             const lyricsEl = document.getElementById('ym-vibe-lyrics');
             if (lyricsEl) lyricsEl.style.display = 'none';
+          } else {
+            const pill = document.getElementById('ym-wave-tuning-pill');
+            if (pill) pill.style.display = '';
+            const lyricsEl = document.getElementById('ym-vibe-lyrics');
+            if (lyricsEl) lyricsEl.style.display = '';
           }
-        }, 30);
+        }, 50);
       };
 
       window.addEventListener('popstate', handleRouteChange);
@@ -1913,6 +1918,20 @@
           handleRouteChange();
         }
       }, true);
+
+      // Global keyboard shortcuts: F4 or Ctrl+Shift+S (Audio Hub), F8 or Ctrl+Shift+L (Lyrics)
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey && e.shiftKey && (e.code === 'KeyS' || e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы')) || e.key === 'F4') {
+          e.preventDefault();
+          settings.isOpen = !settings.isOpen;
+          saveSettings();
+          updateHubState();
+        }
+        if ((e.ctrlKey && e.shiftKey && (e.code === 'KeyL' || e.key === 'l' || e.key === 'L' || e.key === 'д' || e.key === 'Д')) || e.key === 'F8') {
+          e.preventDefault();
+          toggleLyrics();
+        }
+      });
 
 
       let obsExtraTimer = null;

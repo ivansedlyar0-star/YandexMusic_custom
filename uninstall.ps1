@@ -1,4 +1,4 @@
-﻿# Yandex Music Enhancer - Windows PowerShell Uninstaller
+# Yandex Music Enhancer - Windows PowerShell Uninstaller
 # Run: powershell -ExecutionPolicy Bypass -File uninstall.ps1
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -18,3 +18,5 @@ Start-Sleep -Milliseconds 600
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 node "$ScriptDir\scripts\patcher.js" restore $args
+Write-Host ""
+Read-Host "Нажмите Enter для завершения..."

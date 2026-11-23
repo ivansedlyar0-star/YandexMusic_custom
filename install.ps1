@@ -1,4 +1,4 @@
-﻿# Yandex Music Enhancer - Windows PowerShell Installer
+# Yandex Music Enhancer - Windows PowerShell Installer
 # Run: powershell -ExecutionPolicy Bypass -File install.ps1
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -19,3 +19,5 @@ Start-Sleep -Milliseconds 600
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 node "$ScriptDir\scripts\patcher.js" install $args
+Write-Host ""
+Read-Host "Нажмите Enter для завершения..."
