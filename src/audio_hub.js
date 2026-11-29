@@ -509,10 +509,13 @@
         }
 
         cachedPlaying = isPlaying;
+        const vibeRoot = document.querySelector('[class*="VibePage_root"]');
+        cachedIsOnVibe = !!vibeRoot && !document.querySelector('[class*="FullscreenPlayerDesktop_root"]');
         if (typeof document !== 'undefined' && document.body) {
           document.body.classList.toggle('ym-vibe-playing', cachedPlaying);
         }
       };
+      let cachedIsOnVibe = !!document.querySelector('[class*="VibePage_root"]') && !document.querySelector('[class*="FullscreenPlayerDesktop_root"]');
       setInterval(updatePlayingStatus, 300);
       updatePlayingStatus();
 
@@ -528,17 +531,7 @@
       const renderCava = (timestamp) => {
         animId = requestAnimationFrame(renderCava);
 
-        if (settings.cavaMode === 'hidden') {
-          if (cavaContainer && cavaContainer.style.display !== 'none') {
-            cavaContainer.style.display = 'none';
-          }
-          return;
-        }
-
-        const vibeRoot = document.querySelector('[class*="VibePage_root"]');
-        const isOnVibe = !!vibeRoot && !document.querySelector('[class*="FullscreenPlayerDesktop_root"]');
-
-        if (document.hidden || !isOnVibe) {
+        if (settings.cavaMode === 'hidden' || document.hidden || !cachedIsOnVibe) {
           if (cavaContainer && cavaContainer.style.display !== 'none') {
             cavaContainer.style.display = 'none';
           }

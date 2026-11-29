@@ -330,15 +330,12 @@ body:has([class*="FullscreenPlayerDesktop_root"]) [class*="VibePage_wheel"] {
   outline: none !important;
   z-index: 999 !important;
   overflow: hidden !important; /* CRITICAL: prevent swiper slides from overflowing & stacking */
-  mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%) !important;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%) !important;
   padding: 6px !important;
   display: flex !important;
   flex-direction: column !important;
   transform: translateZ(0) !important;
-  will-change: transform, opacity !important;
   contain: layout paint !important;
-  transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.35s ease !important;
+  transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s ease !important;
 }
 
 [class*="WheelDesktop_wrapper"],
@@ -369,29 +366,25 @@ body.wave-tuning-open [class*="VibePage_wheel"] {
   transform: translateY(0) scale(1) translateZ(0) !important;
 }
 
-/* Glassy Genre Items & Smooth Swiping (GPU optimized, 60fps) */
+/* Smooth 60fps Genre Items (no per-card backdrop-filter to avoid Chromium scroll lag) */
 [class*="WheelItem_root"] {
-  background: rgba(22, 13, 8, 0.75) !important;
-  backdrop-filter: blur(6px) !important;
-  -webkit-backdrop-filter: blur(6px) !important;
+  background: rgba(20, 12, 8, 0.86) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 18px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
-  transform: translateZ(0) !important;
-  will-change: transform !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32) !important;
   contain: layout style !important;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease !important;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s ease, border-color 0.18s ease !important;
   cursor: pointer !important;
   margin-bottom: 8px !important;
 }
 
 [class*="WheelItem_root"]:hover {
-  background: rgba(235, 191, 137, 0.22) !important;
-  border-color: rgba(235, 191, 137, 0.65) !important;
-  backdrop-filter: blur(10px) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(235, 191, 137, 0.35) !important;
-  transform: translateY(-2px) scale(1.02) translateZ(0) !important;
+  background: rgba(45, 28, 18, 0.94) !important;
+  border-color: var(--sys-primary, rgba(235, 191, 137, 0.65)) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  transform: translateY(-2px) scale(1.015) translateZ(0) !important;
 }
 
 
