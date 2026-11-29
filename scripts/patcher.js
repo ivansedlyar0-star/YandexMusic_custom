@@ -762,10 +762,17 @@ function patchFiles(unpackedDir) {
         let content = fs.readFileSync(file, 'utf8');
         if (content.includes('this.sourceNode=this.context.createMediaElementSource')) {
           log(`Hooking WebAudio pipeline in chunk: ${path.basename(file)}...`);
-          content = content.replace(
-            'this.config=t,this.connectNodes()',
-            'this.config=t,this.connectNodes(),(window.__ymAudioGraphs=window.__ymAudioGraphs||[]).push(this),window.__ymActiveGraph=this,window.__ymHookGraph&&window.__ymHookGraph(this)'
-          );
+          if (content.includes('this.config=t,this.connectNodes(),(window.__ymAudioGraphs=')) {
+            content = content.replace(
+              /this\.config=t,this\.connectNodes\(\),\(window\.__ymAudioGraphs=.*?\),window\.__ymHookGraph&&window\.__ymHookGraph\(this\)/,
+              'this.config=t,this.connectNodes(),(window.__ymAudioGraphs=window.__ymAudioGraphs||[]).push(this),window.__ymActiveGraph=this,this.audioElement&&this.audioElement.addEventListener&&this.audioElement.addEventListener("play",function(){window.__ymActiveGraph=this;window.__ymCapturedAudio=this.audioElement}.bind(this)),window.__ymHookGraph&&window.__ymHookGraph(this)'
+            );
+          } else {
+            content = content.replace(
+              'this.config=t,this.connectNodes()',
+              'this.config=t,this.connectNodes(),(window.__ymAudioGraphs=window.__ymAudioGraphs||[]).push(this),window.__ymActiveGraph=this,this.audioElement&&this.audioElement.addEventListener&&this.audioElement.addEventListener("play",function(){window.__ymActiveGraph=this;window.__ymCapturedAudio=this.audioElement}.bind(this)),window.__ymHookGraph&&window.__ymHookGraph(this)'
+            );
+          }
           fs.writeFileSync(file, content, 'utf8');
           break;
         }

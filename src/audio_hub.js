@@ -12,17 +12,110 @@
       window.__ymAudioHubInitialized = true;
     }
 
-    // Capture active HTMLMediaElement instance whenever it plays
+    // Robust tracking of active HTMLMediaElement and AudioGraph
     let capturedAudio = null;
+
+    const trackMediaEvents = (media) => {
+      if (!media || media.__ymTracked) return;
+      media.__ymTracked = true;
+      const onActive = () => {
+        capturedAudio = media;
+        window.__ymCapturedAudio = media;
+        if (Array.isArray(window.__ymAudioGraphs)) {
+          const g = window.__ymAudioGraphs.find(item => item?.sourceNode?.mediaElement === media || item?.audioElement === media);
+          if (g) window.__ymActiveGraph = g;
+        }
+      };
+      media.addEventListener('play', onActive);
+      media.addEventListener('playing', onActive);
+      media.addEventListener('timeupdate', () => {
+        if (!media.paused && (media.src || media.currentSrc)) {
+          capturedAudio = media;
+          window.__ymCapturedAudio = media;
+        }
+      });
+    };
+
     if (typeof HTMLMediaElement !== 'undefined' && !HTMLMediaElement.prototype.__ymHooked) {
       HTMLMediaElement.prototype.__ymHooked = true;
       const origPlay = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () {
         capturedAudio = this;
         window.__ymCapturedAudio = this;
+        trackMediaEvents(this);
         return origPlay.apply(this, arguments);
       };
     }
+
+    // Helper to get the true actively playing HTMLMediaElement
+    const getActiveMedia = () => {
+      // 1. Captured audio if valid and not paused
+      if (window.__ymCapturedAudio && (window.__ymCapturedAudio.src || window.__ymCapturedAudio.currentSrc) && !window.__ymCapturedAudio.paused) {
+        return window.__ymCapturedAudio;
+      }
+      // 2. Any audio graph with playing media element
+      if (Array.isArray(window.__ymAudioGraphs)) {
+        for (const g of window.__ymAudioGraphs) {
+          const m = g?.sourceNode?.mediaElement || g?.audioElement;
+          if (m && (m.src || m.currentSrc) && !m.paused) {
+            return m;
+          }
+        }
+      }
+      // 3. Any DOM audio element currently playing
+      if (typeof document !== 'undefined') {
+        const domAudios = document.querySelectorAll('audio');
+        for (const da of domAudios) {
+          if (da && (da.src || da.currentSrc) && !da.paused) {
+            return da;
+          }
+        }
+      }
+      // 4. Fallback if paused / seeking: element with valid source
+      if (window.__ymCapturedAudio && (window.__ymCapturedAudio.src || window.__ymCapturedAudio.currentSrc)) {
+        return window.__ymCapturedAudio;
+      }
+      if (Array.isArray(window.__ymAudioGraphs)) {
+        for (const g of window.__ymAudioGraphs) {
+          const m = g?.sourceNode?.mediaElement || g?.audioElement;
+          if (m && (m.src || m.currentSrc)) {
+            return m;
+          }
+        }
+      }
+      if (typeof document !== 'undefined') {
+        const domAudios = document.querySelectorAll('audio');
+        for (const da of domAudios) {
+          if (da && (da.src || da.currentSrc)) {
+            return da;
+          }
+        }
+      }
+      return capturedAudio || window.__ymCapturedAudio || (Array.isArray(window.__ymAudioGraphs) && (window.__ymAudioGraphs[0]?.sourceNode?.mediaElement || window.__ymAudioGraphs[0]?.audioElement)) || null;
+    };
+
+    // Helper to get the true active audio graph
+    const getActiveGraph = () => {
+      const activeMedia = getActiveMedia();
+      if (Array.isArray(window.__ymAudioGraphs) && window.__ymAudioGraphs.length > 0) {
+        if (activeMedia) {
+          const match = window.__ymAudioGraphs.find(g => (g?.sourceNode?.mediaElement === activeMedia || g?.audioElement === activeMedia));
+          if (match) return match;
+        }
+        const playingGraph = window.__ymAudioGraphs.find(g => {
+          const m = g?.sourceNode?.mediaElement || g?.audioElement;
+          return m && (m.src || m.currentSrc) && !m.paused;
+        });
+        if (playingGraph) return playingGraph;
+        const validGraph = window.__ymAudioGraphs.find(g => {
+          const m = g?.sourceNode?.mediaElement || g?.audioElement;
+          return m && (m.src || m.currentSrc);
+        });
+        if (validGraph) return validGraph;
+        return window.__ymAudioGraphs[0];
+      }
+      return window.__ymActiveGraph || null;
+    };
 
     const hasNode = typeof require === 'function';
     let fs = null, path = null, os = null, child_process = null, readline = null;
@@ -275,8 +368,8 @@
     let ymAnalyser = null;
     let ymFreqData = null;
     const ensureAnalyser = () => {
-      const g = window.__ymActiveGraph;
-      if (g && g.context && g.sourceNode && !ymAnalyser) {
+      const g = getActiveGraph();
+      if (g && g.context && g.sourceNode && (!ymAnalyser || ymAnalyser.context !== g.context)) {
         try {
           ymAnalyser = g.context.createAnalyser();
           ymAnalyser.fftSize = 128;
@@ -360,7 +453,7 @@
         let isPlaying = false;
 
         // 1. Check native WebAudio mediaElement
-        const media = window.__ymActiveGraph?.sourceNode?.mediaElement || window.__ymCapturedAudio || capturedAudio;
+        const media = getActiveMedia();
         if (media && !isNaN(media.currentTime)) {
           isPlaying = !media.paused && !media.ended;
         }
@@ -881,6 +974,8 @@
       const hookGraph = (graph) => {
         if (!graph || !graph.context) return;
         try {
+          if (graph.audioElement) trackMediaEvents(graph.audioElement);
+          if (graph.sourceNode?.mediaElement) trackMediaEvents(graph.sourceNode.mediaElement);
           if (graph.context.state === 'suspended') {
             graph.context.resume().catch(() => {});
           }
@@ -1517,8 +1612,10 @@
           el = document.createElement('div');
           el.id = 'ym-vibe-lyrics';
           document.body.appendChild(el);
-          el.addEventListener('click', () => {
-            toggleLyrics(false);
+          el.addEventListener('click', (e) => {
+            if (e.target === el) {
+              toggleLyrics(false);
+            }
           });
         } else if (el.parentElement !== document.body) {
           document.body.appendChild(el);
@@ -1531,6 +1628,7 @@
       let lyricsLines = [];
       let isSyncedLyrics = false;
       let activeLyricIdx = -1;
+      let lastSeekTime = 0;
 
       const toggleLyrics = (forceState) => {
         const container = ensureLyricsContainer();
@@ -1590,13 +1688,26 @@
           }
           lineEl.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (item.time !== null) {
-              const activeMedia = window.__ymActiveGraph?.sourceNode?.mediaElement || window.__ymCapturedAudio || capturedAudio;
+            if (typeof item.time === 'number' && !isNaN(item.time)) {
+              const activeMedia = getActiveMedia();
               if (activeMedia) {
-                activeMedia.currentTime = item.time;
+                try {
+                  activeMedia.currentTime = item.time;
+                } catch (err) {
+                  console.warn('[Enhancer] Seek error:', err);
+                }
               }
-            } else {
-              toggleLyrics(false);
+              lastSeekTime = performance.now();
+              activeLyricIdx = idx;
+              const allEls = container.querySelectorAll('.ym-lyrics-line');
+              allEls.forEach((el, i) => {
+                if (i === idx) {
+                  el.classList.add('active');
+                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                  el.classList.remove('active');
+                }
+              });
             }
           });
           container.appendChild(lineEl);
@@ -1728,28 +1839,14 @@
 
         if (!isSyncedLyrics || lyricsLines.length === 0) return;
 
+        // Skip background sync shortly after user seek so the audio pipeline stabilizes
+        if (performance.now() - lastSeekTime < 500) return;
+
         let curSec = 0;
-        const activeMedia = window.__ymActiveGraph?.sourceNode?.mediaElement ||
-                            window.__ymCapturedAudio ||
-                            capturedAudio;
+        const activeMedia = getActiveMedia();
+        if (activeMedia && activeMedia.seeking) return;
         if (activeMedia && !isNaN(activeMedia.currentTime) && activeMedia.currentTime > 0) {
           curSec = activeMedia.currentTime;
-        } else if (Array.isArray(window.__ymAudioGraphs)) {
-          for (const g of window.__ymAudioGraphs) {
-            if (g?.sourceNode?.mediaElement && !isNaN(g.sourceNode.mediaElement.currentTime) && g.sourceNode.mediaElement.currentTime > 0) {
-              curSec = g.sourceNode.mediaElement.currentTime;
-              break;
-            }
-          }
-        }
-        if (!curSec) {
-          const domAudios = document.querySelectorAll('audio');
-          for (const da of domAudios) {
-            if (da && !isNaN(da.currentTime) && da.currentTime > 0) {
-              curSec = da.currentTime;
-              break;
-            }
-          }
         }
         if (!curSec) {
           const slider = document.querySelector('[class*="PlayerBar"] [role="slider"], [class*="ProgressBar"] [role="slider"], [role="progressbar"], [class*="slider"]');
