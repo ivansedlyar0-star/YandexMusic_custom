@@ -280,6 +280,9 @@
       const [r, g, b] = hexToRgbArr(theme);
       const [rSec, gSec, bSec] = getSecondaryRgbArr(r, g, b);
 
+      const glassBlur = settings.glassBlur || 24;
+      const glassOp = Math.max(0.15, Math.min(0.98, (settings.glassOpacity || 88) / 100));
+
       let dynamicStyle = document.getElementById('ym-dynamic-theme');
       if (!dynamicStyle) {
         dynamicStyle = document.createElement('style');
@@ -301,8 +304,13 @@
           --ym-logo-color-primary-player: ${theme} !important;
           --ym-logo-color-primary-text: ${theme} !important;
           --text-color-accent: ${theme} !important;
-          --sys-glass-blur: ${settings.glassBlur || 24}px !important;
-          --sys-glass-opacity: ${((settings.glassOpacity || 88) / 100).toFixed(2)} !important;
+          --sys-glass-blur: ${glassBlur}px !important;
+          --sys-glass-opacity: ${glassOp.toFixed(2)} !important;
+          --sys-glass-panel: rgba(22, 13, 8, ${glassOp.toFixed(2)}) !important;
+          --sys-glass-pill: rgba(30, 18, 12, ${glassOp.toFixed(2)}) !important;
+          --sys-glass-surface: rgba(10, 6, 3, ${(glassOp * 0.72).toFixed(2)}) !important;
+          --sys-glass-player: rgba(10, 6, 3, ${(glassOp * 0.88).toFixed(2)}) !important;
+          --sys-glass-popover: rgba(22, 14, 9, ${Math.min(0.96, glassOp + 0.06).toFixed(2)}) !important;
         }
       `;
 
@@ -312,6 +320,13 @@
       docStyle.setProperty('--sys-secondary-rgb', `${rSec}, ${gSec}, ${bSec}`, 'important');
       docStyle.setProperty('--sys-primary-hover', theme, 'important');
       docStyle.setProperty('--text-color-accent', theme, 'important');
+      docStyle.setProperty('--sys-glass-blur', `${glassBlur}px`, 'important');
+      docStyle.setProperty('--sys-glass-opacity', glassOp.toFixed(2), 'important');
+      docStyle.setProperty('--sys-glass-panel', `rgba(22, 13, 8, ${glassOp.toFixed(2)})`, 'important');
+      docStyle.setProperty('--sys-glass-pill', `rgba(30, 18, 12, ${glassOp.toFixed(2)})`, 'important');
+      docStyle.setProperty('--sys-glass-surface', `rgba(10, 6, 3, ${(glassOp * 0.72).toFixed(2)})`, 'important');
+      docStyle.setProperty('--sys-glass-player', `rgba(10, 6, 3, ${(glassOp * 0.88).toFixed(2)})`, 'important');
+      docStyle.setProperty('--sys-glass-popover', `rgba(22, 14, 9, ${Math.min(0.96, glassOp + 0.06).toFixed(2)})`, 'important');
       applyVibeCloud();
 
       const hub = document.getElementById('ym-audio-hub-root');
@@ -364,19 +379,30 @@
     let visualBars = new Float32Array(NUM_BARS);
     let lastCavaMsgTime = 0;
 
-    // WebAudio direct FFT analyser fallback for bulletproof cross-platform spectrum
+    // WebAudio direct FFT analyser for cross-platform real-time spectrum
     let ymAnalyser = null;
     let ymFreqData = null;
+    let ymAnalyserSource = null;
     const ensureAnalyser = () => {
       const g = getActiveGraph();
-      if (g && g.context && g.sourceNode && (!ymAnalyser || ymAnalyser.context !== g.context)) {
+      if (!g || !g.context) return;
+      if (g.context.state === 'suspended' && cachedPlaying) {
+        g.context.resume().catch(() => {});
+      }
+      const src = g.sourceNode || null;
+      if (src && (!ymAnalyser || ymAnalyser.context !== g.context || ymAnalyserSource !== src)) {
         try {
           ymAnalyser = g.context.createAnalyser();
-          ymAnalyser.fftSize = 128;
-          ymAnalyser.smoothingTimeConstant = 0.82;
-          g.sourceNode.connect(ymAnalyser);
+          ymAnalyser.fftSize = 2048;
+          ymAnalyser.smoothingTimeConstant = 0.62;
+          ymAnalyser.minDecibels = -85;
+          ymAnalyser.maxDecibels = -18;
+          AudioNode.prototype.connect.call(src, ymAnalyser);
           ymFreqData = new Uint8Array(ymAnalyser.frequencyBinCount);
-        } catch (e) {}
+          ymAnalyserSource = src;
+        } catch (e) {
+          ymAnalyser = null;
+        }
       }
     };
 
@@ -536,30 +562,68 @@
         if (timestamp - lastFrameTime < 16) return;
         lastFrameTime = timestamp;
 
-        // Ensure WebAudio analyser is ready for audio FFT fallback
+        // Ensure WebAudio analyser is ready for real-time cross-platform FFT
         ensureAnalyser();
         const sens = (settings.cavaSensitivity || 100) / 100;
         const now = performance.now();
+        let hasActiveAnalyser = false;
 
         if (now - lastCavaMsgTime > 140) {
-          if (ymAnalyser && ymFreqData && cachedPlaying) {
-            ymAnalyser.getByteFrequencyData(ymFreqData);
+          const activeGraph = getActiveGraph();
+          const analyser = (ymAnalyser && ymFreqData) ? ymAnalyser : (activeGraph?.analyserNode || null);
+          if (analyser && cachedPlaying) {
+            hasActiveAnalyser = true;
+            const buf = (analyser === ymAnalyser) ? ymFreqData : new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(buf);
+
+            const binCount = buf.length;
+            const nyquist = (analyser.context?.sampleRate || 48000) / 2;
+            const minFreq = 40;
+            const maxFreq = Math.min(12500, nyquist * 0.85);
             let hasSignal = false;
+
             for (let i = 0; i < NUM_BARS; i++) {
-              const byteVal = ymFreqData[i] || 0;
-              if (byteVal > 2) hasSignal = true;
-              cavaValues[i] = Math.min(100, (byteVal / 255) * 100 * sens);
+              const t0 = i / NUM_BARS;
+              const t1 = (i + 1) / NUM_BARS;
+              const f0 = minFreq * Math.pow(maxFreq / minFreq, t0);
+              const f1 = minFreq * Math.pow(maxFreq / minFreq, t1);
+              let b0 = Math.floor((f0 / nyquist) * binCount);
+              let b1 = Math.ceil((f1 / nyquist) * binCount);
+              b0 = Math.max(0, Math.min(binCount - 1, b0));
+              b1 = Math.max(b0, Math.min(binCount - 1, b1));
+
+              let peak = 0;
+              let sum = 0;
+              let cnt = 0;
+              for (let b = b0; b <= b1; b++) {
+                const v = buf[b] || 0;
+                if (v > peak) peak = v;
+                sum += v;
+                cnt++;
+              }
+              const avg = cnt > 0 ? (sum / cnt) : 0;
+              const combined = peak * 0.65 + avg * 0.35;
+              if (combined > 2) hasSignal = true;
+
+              const eqWeight = 0.85 + t0 * 0.75;
+              const targetVal = Math.min(100, (combined / 255) * 100 * sens * eqWeight);
+              if (targetVal > cavaValues[i]) {
+                cavaValues[i] += (targetVal - cavaValues[i]) * 0.72;
+              } else {
+                cavaValues[i] += (targetVal - cavaValues[i]) * 0.42;
+              }
+              if (cavaValues[i] < 0.3) cavaValues[i] = 0;
             }
             if (!hasSignal) {
               for (let i = 0; i < NUM_BARS; i++) {
                 cavaValues[i] *= 0.82;
-                if (cavaValues[i] < 0.5) cavaValues[i] = 0;
+                if (cavaValues[i] < 0.3) cavaValues[i] = 0;
               }
             }
           } else {
             for (let i = 0; i < NUM_BARS; i++) {
               cavaValues[i] *= 0.82;
-              if (cavaValues[i] < 0.5) cavaValues[i] = 0;
+              if (cavaValues[i] < 0.3) cavaValues[i] = 0;
             }
           }
         }
@@ -574,8 +638,9 @@
         }
 
         const barCount = Math.max(16, Math.min(64, settings.cavaBars || 36));
-        const curTime = (capturedAudio && !isNaN(capturedAudio.currentTime) && capturedAudio.currentTime > 0)
-          ? capturedAudio.currentTime
+        const activeMedia = getActiveMedia();
+        const curTime = (activeMedia && !isNaN(activeMedia.currentTime) && activeMedia.currentTime > 0)
+          ? activeMedia.currentTime
           : (performance.now() / 1000);
         const beatPhase = (curTime * 9.2) + phase;
 
@@ -584,34 +649,16 @@
           const srcIdx = Math.min(NUM_BARS - 1, Math.round(i * (NUM_BARS - 1) / (barCount - 1)));
           let target = cavaValues[srcIdx];
 
-          // Rhythmic spectrum simulation or ambient breathing when idle/paused
           if (!cachedPlaying) {
             // Calm subtle breathing when paused
             const wave = Math.sin(phase + i * (10 / barCount)) * 0.5 + 0.5;
             const secondary = Math.cos(phase * 0.6 + i * (6 / barCount)) * 0.5 + 0.5;
             target = (wave * 0.6 + secondary * 0.4) * 6;
-          } else if (maxVal < 1) {
-            // Dynamic alive procedural spectrum when CAVA is unavailable (e.g. Windows)
+          } else if (maxVal < 1 && !hasActiveAnalyser) {
+            // Subtle fallback only when neither native CAVA nor WebAudio analyser is available
             const normIdx = i / barCount;
-
-            const kick = Math.pow(Math.max(0, Math.sin(beatPhase * 1.4)), 4) * 58;
-            const subBass = Math.sin(beatPhase * 0.7 + i * 0.45) * 18;
-
-            const midRhythm = (Math.sin(beatPhase * 2.8 + i * 0.35) * 0.5 + 0.5) * 42;
-            const harmony = Math.cos(beatPhase * 1.9 + i * 0.6) * 15;
-
-            const hiHat = Math.pow(Math.max(0, Math.sin(beatPhase * 3.8 + i * 0.8)), 3) * 34;
-
-            let simHeight = 15;
-            if (normIdx < 0.28) {
-              simHeight = 22 + (kick + subBass) * (1 - normIdx * 1.4);
-            } else if (normIdx < 0.7) {
-              simHeight = 16 + midRhythm + harmony;
-            } else {
-              simHeight = 10 + hiHat + Math.sin(beatPhase * 4.5 + i) * 8;
-            }
-
-            target = Math.max(5, Math.min(98, simHeight * sens));
+            const wave = Math.sin(beatPhase * 0.9 + i * 0.4) * 0.5 + 0.5;
+            target = Math.max(4, Math.min(45, (10 + wave * 20 * (1 - normIdx * 0.5)) * sens));
           }
 
           if (target > visualBars[i]) {
